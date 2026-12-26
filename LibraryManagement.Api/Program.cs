@@ -1,4 +1,6 @@
+using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.Endpoints;
+using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,6 +10,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddControllers();
 builder.Services.AddRouting(options => options.LowercaseUrls = true);
+builder.Services.AddDbContext<LibraryDbContext>(options =>
+            options.UseNpgsql(
+                builder.Configuration.GetConnectionString("LibraryDb")));
 
 var app = builder.Build();
 
@@ -16,6 +21,7 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
+    await DataSeeder.SeedAsync(app.Services);
 }
 
 app.UseHttpsRedirection();

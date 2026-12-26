@@ -1,42 +1,20 @@
+using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.Entities;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagement.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthorsController : ControllerBase
+public class AuthorsController(LibraryDbContext dbContext) : ControllerBase
 {
-    private static List<Author> _authors = new()
-    {
-        new Author
-        {
-            Id = 1,
-            FirstName = "George",
-            LastName = "Orwell",
-            YearOfBirth = 1903
-        },
-        new Author
-        {
-            Id = 2,
-            FirstName = "Jane",
-            LastName = "Austen",
-            YearOfBirth = 1775
-        },
-        new Author
-        {
-            Id = 3,
-            FirstName = "Mark",
-            LastName = "Twain",
-            YearOfBirth = 1835
-        }
-    };
-
     [HttpGet]
     [ProducesResponseType(typeof(List<Author>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<Author>>> GetAll()
     {
-        return Ok(_authors);
+        var author = await dbContext.Authors.ToListAsync();
+        return Ok(author);
     }
 
     [HttpGet("{id:int}")]
@@ -44,7 +22,7 @@ public class AuthorsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<Author>> GetById(int id)
     {
-        var author = _authors.FirstOrDefault(author => author.Id == id);
+        var author = await dbContext.Authors.FindAsync(id);
 
         if (author is null)
         {
@@ -59,8 +37,7 @@ public class AuthorsController : ControllerBase
     [HttpPost]
     [ProducesResponseType(typeof(Author), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<Author>> Create(Author author)
+    public async Task<ActionResult<Author>> Create(Author author, LibraryDbContext dbContext)
     {
         if (author.FirstName is null || author.LastName is null)
         {
@@ -70,15 +47,8 @@ public class AuthorsController : ControllerBase
             );
         }
 
-        if (_authors.Any(existingAuthor => author.Id == existingAuthor.Id))
-        {
-            return Problem(
-                detail: $"An Author with the Id {author.Id} already exists.",
-                statusCode: StatusCodes.Status409Conflict
-            );
-        }
-
-        _authors.Add(author);
+        dbContext.Authors.Add(author);
+        await dbContext.SaveChangesAsync();
 
         return CreatedAtAction(nameof(GetById), new { id = author.Id }, author);
     }
@@ -87,9 +57,8 @@ public class AuthorsController : ControllerBase
     [ProducesResponseType(typeof(Author), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<Author>> Update(int id, Author author)
+    public async Task<ActionResult<Author>> Update(int id, Author author, LibraryDbContext dbContext)
     {
-
         if (author.FirstName is null || author.LastName is null)
         {
             return Problem(
@@ -98,7 +67,7 @@ public class AuthorsController : ControllerBase
             );
         }
 
-        var existingAuthor = _authors.FirstOrDefault(existingAuthor => existingAuthor.Id == id);
+        var existingAuthor = await dbContext.Authors.FindAsync(id);
 
         if (existingAuthor is null)
         {
@@ -112,15 +81,17 @@ public class AuthorsController : ControllerBase
         existingAuthor.LastName = author.LastName;
         existingAuthor.YearOfBirth = author.YearOfBirth;
 
+        await dbContext.SaveChangesAsync();
+
         return Ok(existingAuthor);
     }
 
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> Delete(int id)
+    public async Task<ActionResult> Delete(int id, LibraryDbContext dbContext)
     {
-        var authorToBeDeleted = _authors.FirstOrDefault(author => author.Id == id);
+        var authorToBeDeleted = await dbContext.Authors.FindAsync(id);
 
         if (authorToBeDeleted is null)
         {
@@ -130,7 +101,8 @@ public class AuthorsController : ControllerBase
             );
         }
 
-        _authors.Remove(authorToBeDeleted);
+        dbContext.Authors.Remove(authorToBeDeleted);
+        await dbContext.SaveChangesAsync();
 
         return NoContent();
     }
