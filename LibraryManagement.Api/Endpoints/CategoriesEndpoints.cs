@@ -1,6 +1,7 @@
-using System.Runtime.CompilerServices;
 using LibraryManagement.Api.DataAccess;
+using LibraryManagement.Api.DTOs.Categories;
 using LibraryManagement.Api.Entities;
+using LibraryManagement.Api.Mapping;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,8 +18,7 @@ this IEndpointRouteBuilder app
     group.MapGet("/", GetAll);
     group.MapGet("/{id:int}", GetById).WithName("GetCategoryById")
       .ProducesProblem(StatusCodes.Status404NotFound);
-    // .Produces<Category>(StatusCodes.Status200OK)
-    // .Produces(StatusCodes.Status404NotFound);
+
     group.MapPost("/", Create)
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .ProducesProblem(StatusCodes.Status409Conflict);
@@ -49,9 +49,9 @@ this IEndpointRouteBuilder app
     return TypedResults.NoContent();
   }
 
-  private static async Task<Results<Ok<Category>, ProblemHttpResult>> Update(int id, Category updatedCategory, LibraryDbContext dbContext)
+  private static async Task<Results<Ok<ReadCategoryDto>, ProblemHttpResult>> Update(int id, UpdateCategoryDto updatedDto, LibraryDbContext dbContext, CategoryMapper mapper)
   {
-    if (string.IsNullOrWhiteSpace(updatedCategory.Name))
+    if (string.IsNullOrWhiteSpace(updatedDto.Name))
     {
       return TypedResults.Problem(
         detail: "A category Name can not be empty",
@@ -69,43 +69,48 @@ this IEndpointRouteBuilder app
       );
     }
 
-    if (await dbContext.Categories.AnyAsync(category => category.Id != id && category.Name == updatedCategory.Name))
+    if (await dbContext.Categories.AnyAsync(category => category.Id != id && category.Name == updatedDto.Name))
     {
       return TypedResults.Problem(
-        detail: $"A category with Name {updatedCategory.Name} already exists.",
+        detail: $"A category with Name {updatedDto.Name} already exists.",
         statusCode: StatusCodes.Status409Conflict
       );
     }
 
-    existingCategory.Name = updatedCategory.Name;
-    await dbContext.SaveChangesAsync();
+    // existingCategory.Name = updatedDto.Name;
+    mapper.UpdateEntity(updatedDto, existingCategory);
 
-    return TypedResults.Ok(existingCategory);
+    await dbContext.SaveChangesAsync();
+    return TypedResults.Ok(mapper.ToReadDto(existingCategory));
   }
 
-  private static async Task<Results<CreatedAtRoute<Category>, ProblemHttpResult>> Create(Category category, LibraryDbContext dbContext)
+  private static async Task<Results<CreatedAtRoute<ReadCategoryDto>, ProblemHttpResult>> Create(CreateCategoryDto categoryDto, LibraryDbContext dbContext, CategoryMapper mapper)
   {
-    if (string.IsNullOrWhiteSpace(category.Name))
+    if (string.IsNullOrWhiteSpace(categoryDto.Name))
     {
       return TypedResults.Problem(
         detail: $"A category Name can not be emppty.",
         statusCode: StatusCodes.Status400BadRequest);
     }
 
-    if (await dbContext.Categories.AnyAsync(existingCategory => existingCategory.Name == category.Name))
+    if (await dbContext.Categories.AnyAsync(existingCategory => existingCategory.Name == categoryDto.Name))
     {
       return TypedResults.Problem(
-        detail: $"A category with Name {category.Name} already exists.",
+        detail: $"A category with Name {categoryDto.Name} already exists.",
         statusCode: StatusCodes.Status409Conflict);
     }
+
+    var category = mapper.ToEntity(categoryDto);
 
     dbContext.Categories.Add(category);
     await dbContext.SaveChangesAsync();
 
-    return TypedResults.CreatedAtRoute(category, "GetCategoryById", new { Id = category.Id });
+    var readDto = mapper.ToReadDto(category);
+
+    return TypedResults.CreatedAtRoute(readDto, "GetCategoryById", new { Id = category.Id });
   }
 
-  private static async Task<Results<Ok<Category>, ProblemHttpResult>> GetById(int id, LibraryDbContext dbContext)
+  private static async Task<Results<Ok<ReadCategoryDto>, ProblemHttpResult>> GetById(int id, LibraryDbContext dbContext, CategoryMapper mapper)
   {
     var category = await dbContext.Categories.FindAsync(id);
 
@@ -116,12 +121,15 @@ this IEndpointRouteBuilder app
         statusCode: StatusCodes.Status404NotFound);
     }
 
-    return TypedResults.Ok(category);
+    return TypedResults.Ok(mapper.ToReadDto(category));
   }
 
-  private static async Task<Ok<List<Category>>> GetAll(LibraryDbContext dbContext)
+  private static async Task<Ok<List<ReadCategoryDto>>> GetAll(LibraryDbContext dbContext, CategoryMapper mapper)
   {
     var categories = await dbContext.Categories.ToListAsync();
-    return TypedResults.Ok(categories);
+
+    var readDtos = categories.Select(mapper.ToReadDto).ToList();
+
+    return TypedResults.Ok(readDtos);
   }
 }
